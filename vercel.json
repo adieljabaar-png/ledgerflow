@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/p-s/:match*",
+      "destination": "https://pocket-stall.vercel.app/_vercel/insights/:match*"
+    }
+  ]
+}
