@@ -3410,6 +3410,22 @@
           <input id="ord-buyer-phone" type="tel" maxlength="25" class="form-control" />
         </div>
       </div>
+      <details class="pro-acc" style="margin-bottom:0.85rem;box-shadow:none !important;">
+        <summary style="padding:10px 12px;font-size:0.8rem;">+ Parts Replaced (Optional)</summary>
+        <div class="pro-acc-body" style="padding:10px 12px;">
+          <div class="form-row-2">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="ord-parts-desc">Parts Used / Description</label>
+              <input id="ord-parts-desc" type="text" maxlength="100" class="form-control" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="ord-parts-cost">Parts Cost</label>
+              <input id="ord-parts-cost" type="number" min="0" step="0.01" class="form-control" />
+            </div>
+          </div>
+          <p style="margin:0.45rem 0 0;font-size:0.7rem;color:var(--text-muted);">Added to the job total and itemized separately on the receipt.</p>
+        </div>
+      </details>
       <button type="button" onclick="saveNewOrder()" class="btn-primary" style="width:100%;padding:0.75rem;">Save Order</button>
     </div>
   </div>
@@ -4896,16 +4912,22 @@
       const status = document.getElementById('ord-status').value;
       const buyerName = (document.getElementById('ord-buyer-name').value || '').trim() || 'Customer';
       const buyerPhone = cleanDisplayPhone(document.getElementById('ord-buyer-phone').value);
+      const partsDesc = (document.getElementById('ord-parts-desc')?.value || '').trim();
+      const partsCost = Math.max(0, parseFloat(document.getElementById('ord-parts-cost')?.value || '0') || 0);
       if (!prod) return;
       if (prod.stock < qty) { showToast(`Only ${prod.stock} left in stock.`); return; }
       prod.stock -= qty;
+      const baseTotal = Number((prod.price * qty).toFixed(2));
+      const grandTotal = Number((baseTotal + partsCost).toFixed(2));
       appState.orders.unshift({
         id: uid(), productId: prod.id, productName: prod.name, category: prod.category,
-        qty, unitPrice: prod.price, total: Number((prod.price * qty).toFixed(2)),
+        qty, unitPrice: prod.price, partsDesc, partsCost, total: grandTotal,
         buyerName, buyerPhone, status, timestamp: Date.now(), paidAt: status === 'paid' ? Date.now() : null
       });
       document.getElementById('ord-buyer-name').value = '';
       document.getElementById('ord-buyer-phone').value = '';
+      if (document.getElementById('ord-parts-desc')) document.getElementById('ord-parts-desc').value = '';
+      if (document.getElementById('ord-parts-cost')) document.getElementById('ord-parts-cost').value = '';
       closeModal('order-modal');
       await persistVault();
       renderAll();
@@ -5036,6 +5058,7 @@
               <div>
                 <div style="font-weight:800;font-size:0.9rem;">${escapeHtml(o.buyerName)} ${o.buyerPhone ? `<span style="font-weight:500;font-size:0.75rem;color:var(--text-muted);">${escapeHtml(cleanDisplayPhone(o.buyerPhone))}</span>` : ''}</div>
                 <div style="font-size:0.8rem;margin-top:0.15rem;">${o.qty}× <strong>${escapeHtml(o.productName)}</strong> · ${new Date(o.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</div>
+                ${(o.partsCost > 0 || o.partsDesc) ? `<div style="font-size:0.74rem;color:var(--text-muted);margin-top:0.15rem;">Parts: ${escapeHtml(o.partsDesc || 'Parts replaced')}${o.partsCost > 0 ? ` (+${fmtMoney(o.partsCost)})` : ''}</div>` : ''}
               </div>
               <div style="text-align:right;">
                 ${badge}
@@ -7957,7 +7980,8 @@ ${POCKET_STALL_APP_URL}`;
         `Customer: ${o.buyerName || 'Customer'}`,
         `Status: ${String(o.status || '').toUpperCase()}`,
         `-------------------------`,
-        `${o.qty}x ${o.productName} @ ${fmtMoney(o.unitPrice)} = ${fmtMoney(o.total)}`,
+        `${o.qty}x ${o.productName} @ ${fmtMoney(o.unitPrice)} = ${fmtMoney((Number(o.unitPrice) || 0) * (Number(o.qty) || 1))}`,
+        ...((Number(o.partsCost) > 0 || o.partsDesc) ? [`Parts Replaced: ${o.partsDesc || 'Parts'} = ${fmtMoney(o.partsCost || 0)}`] : []),
         `-------------------------`,
         `TOTAL: ${fmtMoney(o.total)}`
       ];
@@ -7988,7 +8012,8 @@ ${POCKET_STALL_APP_URL}`;
           <div class="receipt-line"><span>Order #</span><strong>${escapeHtml(String(o.id || '').slice(0, 8).toUpperCase())}</strong></div>
           <div class="receipt-line"><span>Date</span><span>${escapeHtml(new Date(o.timestamp).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</span></div>
           <div class="receipt-line"><span>Customer</span><strong>${escapeHtml(o.buyerName || 'Customer')}</strong></div>
-          <div class="receipt-line"><span>${o.qty}× ${escapeHtml(o.productName)}</span><span>${fmtMoney(o.total)}</span></div>
+          <div class="receipt-line"><span>${o.qty}× ${escapeHtml(o.productName)}</span><span>${fmtMoney((Number(o.unitPrice) || 0) * (Number(o.qty) || 1))}</span></div>
+          ${(Number(o.partsCost) > 0 || o.partsDesc) ? `<div class="receipt-line"><span>Parts: ${escapeHtml(o.partsDesc || 'Replaced parts')}</span><span>${fmtMoney(o.partsCost || 0)}</span></div>` : ''}
           <div class="receipt-line total"><span>Total</span><span>${fmtMoney(o.total)}</span></div>
           ${o.status !== 'paid' && st.bankName && st.bankNumber ? `<div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:#f8fafc;font-size:11.5px;color:#334155;"><strong>EFT Payment:</strong> ${escapeHtml(st.bankName)} · ${escapeHtml(st.bankHolder || store)} · Acc ${escapeHtml(st.bankNumber)}${st.bankBranch ? ` · Branch ${escapeHtml(st.bankBranch)}` : ''}</div>` : ''}
         `;
